@@ -25,12 +25,14 @@ Booked rooms are often empty, and rooms that nobody booked are often in use. Thi
 
 | Status | Calendar | Camera | Meaning |
 |--------|----------|--------|---------|
-| **Ghost (booked, empty)** | Booked | Nobody | The booking is not being used |
-| **Ghost (in use, not booked)** | No booking | Someone | The room is used without a booking |
+| **Ghost** | Booked | Nobody | The booking is not being used |
+| **Squatter** | No booking | Someone | The room is used without a booking |
 | **Occupied** | Booked | Someone | The booking is being used as planned |
 | **Free** | No booking | Nobody | The room is available |
 
-A ghost is confirmed only after several camera snapshots in a row agree (10 by default), so one bad frame does not trigger it.
+A room that no camera has checked yet is shown as Occupied or Free based on its calendar alone.
+
+The status follows the latest camera cycle (three frames; any frame with a person counts). `GhostBookingDetector`, which would require several agreeing cycles before confirming a ghost, exists but is not wired in yet.
 
 ## Tech stack
 
@@ -47,19 +49,25 @@ A ghost is confirmed only after several camera snapshots in a row agree (10 by d
 
 ```
 MeetingRoomSystem/
-├── Program.cs                  App setup, services and database seeding
-├── MeetingRoomSystem.csproj
-├── appsettings.json            Camera, detection and snapshot settings
-├── Controllers/
-│   └── RoomsController.cs      REST API (/api/rooms)
-├── Data/                       DbContext (4 tables) and booking repository
+├── Program.cs                  Startup
+├── appsettings.json            Camera, detection, snapshot and room settings
+├── Contracts/                  API response shapes
+├── Controllers/                REST API (/api/rooms), HTTP only
+├── Data/                       DbContext and Repositories/ (one per table)
 ├── Migrations/                 Database migrations
 ├── Models/                     ONNX model file (not in git)
 ├── src/
-│   ├── Interfaces/             ICalendarService, ICameraService, IDetectionService
-│   ├── Models/                 Booking, MeetingRoom, RoomSnapshot, DetectionResult, ...
-│   ├── Services/               Calendar, cameras, detection, ghost detector, snapshots
-│   └── Workers/                CalendarSyncWorker, CameraWorker (background jobs)
+│   ├── Extensions/             Dependency registration, one method per feature
+│   ├── Interfaces/             Swappable parts: camera, calendar, detector, annotator
+│   ├── Models/                 Domain classes and status rules
+│   ├── Services/
+│   │   ├── Calendar/           Google Calendar access and sync
+│   │   ├── Cameras/            HTTP snapshot, UniFi and webcam cameras
+│   │   ├── Dashboard/          Builds the API responses
+│   │   ├── Detection/          Person detection and image annotation
+│   │   ├── Seeding/            Migrations and first-run rooms
+│   │   └── Snapshots/          One camera check of one room
+│   └── Workers/                Background loops
 ├── webapp/                     React dashboard (has its own README)
 └── Desktop/Dashboard.png       Screenshot
 ```
@@ -74,7 +82,7 @@ A React 19 app built with Vite, in `webapp/`. It calls `GET /api/rooms` every 60
 - **Activity chart:** the last 15 minutes of camera detections for the room, or "camera not connected" for rooms without a camera
 - **Colors:** green for free, orange for ghost, red for occupied
 
-Components live in `webapp/src/components/` (`TopBar`, `FilterBar`, `FloorSection`, `RoomCard`). See `webapp/README.md` for the details.
+Components live in `webapp/src/components/` (`TopBar`, `FilterBar`, `RoomGrid`, `RoomCard`). See `webapp/README.md` for the details.
 
 ## Database
 
@@ -84,10 +92,10 @@ SQLite file `meetingrooms.db`, created in the working folder on first run. Entit
 
 | Table | Filled by | Purpose |
 |-------|-----------|---------|
-| `MeetingRooms` | Seed data in `Program.cs`, updated by both workers | One row per room: name, floor, capacity, room email, calendar ID, camera ID, current occupancy and current booking |
+| `MeetingRooms` | Seeded from `appsettings.json`, updated by both workers | One row per room: name, floor, capacity, room email, calendar ID, camera ID, current occupancy and current booking |
 | `CalendarBookings` | CalendarSyncWorker | Bookings read from Google Calendar (title, organizer, start, end, status) |
 | `CameraDetections` | CameraWorker | One row per camera snapshot: person detected or not, confidence, whether the camera was reachable, capture time |
-| `DetectionResults` | Ghost detection | The evaluated status per room (ghost, occupied, free), how many minutes it has lasted, and whether an alert was sent |
+| `DetectionResults` | Nothing yet (reserved) | The evaluated status per room (ghost, occupied, free), how many minutes it has lasted, and whether an alert was sent |
 
 ### Relationships
 
@@ -123,7 +131,7 @@ dotnet ef migrations add <Name>   # create a migration after changing a model
 dotnet ef database update         # apply migrations manually (the app also does this at startup)
 ```
 
-To reset the data, stop the app and delete `meetingrooms.db`. The app recreates it and re-seeds the rooms on the next start.
+To reset the data, stop the app and delete `meetingrooms.db`. The app recreates it and re-seeds the rooms on the next start. Rooms are seeded only into an empty database; to change an existing room, edit its row in `MeetingRooms`.
 
 ## Requirements
 
@@ -145,20 +153,31 @@ Never commit `credentials.json` or `token.json`. Both are in `.gitignore`.
 
 ### 2. Configuration
 
-Fill in your own values in these places:
+Put private values in `appsettings.Local.json` (git-ignored). It overrides `appsettings.json`. `Rooms` entries are matched by position:
 
-| Where | What to fill in |
-|-------|-----------------|
-| `appsettings.json` | `NvrBaseUrl`, `ApiToken` and the camera IDs |
-| `src/Workers/Cameraworker.cs` | The list of camera snapshot URLs, one per room |
-| `src/Workers/CalendarSyncWorker.cs` | The list of Google Calendar IDs, one per room |
-| `Program.cs` | The seeded rooms: name, floor, capacity, room email, camera and calendar IDs |
+```json
+{
+  "Rooms": [
+    { "CalendarId": "room-a@resource.calendar.google.com", "CameraSnapshotUrl": "https://camera.example/a/snapshot" }
+  ]
+}
+```
 
-Keep real URLs, tokens and calendar IDs out of any public repository.
+| Setting | Purpose |
+|---------|---------|
+| `Rooms` | Name, floor, capacity, room email, calendar ID and camera snapshot URL of each room. Used when the database is empty |
+| `Camera` | `Provider` (`HttpSnapshot`, `Unifi` or `Webcam`), SSL checking, webcam index |
+| `UnifiCameraSettings` | NVR address and API token, for the `Unifi` provider |
+| `DetectionSettings` | Model path and confidence threshold |
+| `SnapshotSettings` | Whether to keep the latest annotated image per camera, and where |
+
+The workers check every room in the database that has a camera URL or calendar ID.
 
 ### 3. Choose a camera source
 
-`Program.cs` uses `MockCameraService`, which reads test images, so you can try the system without cameras. To use real cameras, switch the registration to `UnifiCameraService` once the NVR address and API token are in `appsettings.json`.
+Set `Camera:Provider`. The default, `HttpSnapshot`, downloads each room's camera URL without authentication. `Unifi` adds the NVR token. `Webcam` uses a local camera for testing; each room still needs a non-empty, unique camera ID.
+
+The project references only the Linux OpenCV runtime. To run detection on Windows, add it with `dotnet add package OpenCvSharp4.runtime.win`.
 
 ## Run the backend
 
@@ -190,5 +209,7 @@ The dev server forwards `/api` requests to `http://localhost:5000`. See `webapp/
 
 ## Limitations
 
-- The room list and the camera and calendar IDs are set in code, so adding a room means editing code and restarting.
-- Workers check a fixed list of rooms every cycle (cameras every 60 s, calendars every 10 min).
+- There is no screen or API to manage rooms; edit the database.
+- Rooms are checked one after another (about 5 s or more each), so with many cameras a cycle takes longer than its 60 s interval.
+- If a Google Calendar request fails, the room is treated as having no booking until the next sync.
+- The API has no authentication, and camera SSL certificates are not verified by default.

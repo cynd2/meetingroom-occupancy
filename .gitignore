@@ -11,8 +11,8 @@ credentials.json
 token.json
 
 # Annotated camera snapshots
-Snapshots/
-AuditImages/
+/Snapshots/
+/AuditImages/
 
 # ONNX model 
 Models/*.onnx
@@ -30,3 +30,6 @@ Thumbs.db
 *.user
 .vscode/
 .idea/
+
+# Private local settings
+appsettings.Local.json

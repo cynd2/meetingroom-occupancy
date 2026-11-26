@@ -14,18 +14,18 @@ A React dashboard that shows, in real time, which meeting rooms are free, occupi
 
 ## Room statuses
 
-The backend compares the Google Calendar booking with what the camera sees. A room is flagged as a **ghost** whenever the two disagree:
+The backend compares the Google Calendar booking with what the camera sees. A room is flagged whenever the two disagree:
 
 | Status                         | Calendar       | Camera              | Meaning                                  |
 | ------------------------------ | -------------- | ------------------- | ---------------------------------------- |
-| **Ghost (booked, empty)**      | Room is booked | Nobody in the room  | The booking is not being used            |
-| **Ghost (in use, not booked)** | No booking     | Someone in the room | The room is being used without a booking |
+| **Ghost**                      | Room is booked | Nobody in the room  | The booking is not being used            |
+| **Squatter**                   | No booking     | Someone in the room | The room is being used without a booking |
 | **Occupied**                   | Room is booked | Someone in the room | The booking is being used as planned     |
 | **Free**                       | No booking     | Nobody in the room  | The room is available                    |
 
-There is no separate "squatter" status. Someone using a room without a booking is shown as ghost.
+On the cards, ghost rooms are badged FREE and squatter rooms OCCUPIED.
 
-Each card shows details that match its status, for example the next booking, the end time and minutes left, or how long the room has been in the ghost state.
+Each card shows details that match its status, for example the next booking, the end time and minutes left, or how long the room has been in the ghost or squatter state.
 
 ## Tech stack
 
@@ -44,13 +44,18 @@ webapp/
 ├── public/                   favicon and icons
 └── src/
     ├── main.jsx              App entry point
-    ├── App.jsx               Fetches /api/rooms, polls every 60 s, holds filter state
+    ├── App.jsx               Holds the filter and chooses what to show
     ├── index.css, App.css
+    ├── api/                  Calls to the backend
+    ├── hooks/                useDashboard (load + 60 s polling), useClock
+    ├── constants/            roomStatus.js: badge, color, order and filter per status
+    ├── utils/                Office time (WIB) formatting
     └── components/
         ├── TopBar/           Title, live indicator, summary pills (StatPill)
         ├── FilterBar/        All / Free / Occupied buttons and the clock
-        ├── FloorSection/     Grid of room cards, applies the filter
-        └── RoomCard/         Card, StatusBadge and ActivityChart
+        ├── RoomGrid/         Filtered and sorted grid of room cards
+        ├── StatusMessage/    Loading and error text
+        └── RoomCard/         Card, CardBody, StatusBadge and ActivityChart
 ```
 
 `frame-13-structure.json` is a Figma export of the dashboard design, kept as a design reference.

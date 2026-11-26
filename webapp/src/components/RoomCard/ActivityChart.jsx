@@ -1,33 +1,30 @@
 import { AreaChart, Area, XAxis, YAxis, ResponsiveContainer } from 'recharts';
+import { ROOM_STATUS } from '../../constants/roomStatus';
+import { formatChartLabel } from '../../utils/officeTime';
 import './ActivityChart.css';
 
-const CHART_COLOR = {
-  free:     '#5D8623',
-  ghost:    '#5D8623',
-  occupied: '#B02626',
-  squatter: '#B02626',
-};
+const WINDOW_MINUTES = 15;
+const NO_CAMERA_COLOR = '#ccc';
 
+// A flat line for rooms without readings, one point per minute.
 function makeZeroData() {
-  const now = new Date();
-  return Array.from({ length: 15 }, (_, i) => {
-    const t = new Date(now.getTime() + 7 * 3600_000 - (14 - i) * 60_000);
-    const hh = String(t.getUTCHours()).padStart(2, '0');
-    const mm = String(t.getUTCMinutes()).padStart(2, '0');
-    return { t: `${hh}.${mm}`, v: 0 };
-  });
+  const now = Date.now();
+  return Array.from({ length: WINDOW_MINUTES }, (_, i) => ({
+    t: formatChartLabel(new Date(now - (WINDOW_MINUTES - 1 - i) * 60_000)),
+    v: 0,
+  }));
 }
 
 export default function ActivityChart({ activity, status, timeLabels, hasCamera }) {
-  const color = CHART_COLOR[status] ?? '#5D8623';
-
-  const data = activity?.length ? activity : makeZeroData();
-  const noCamera = !activity?.length && !hasCamera;
+  const hasActivity = Boolean(activity?.length);
+  const data = hasActivity ? activity : makeZeroData();
+  const noCamera = !hasActivity && !hasCamera;
+  const color = noCamera ? NO_CAMERA_COLOR : ROOM_STATUS[status].chartColor;
 
   return (
     <div className="activity-chart">
-      <span className="activity-chart__label">last 15 min activity</span>
-      <div className="activity-chart__area" style={{ position: 'relative' }}>
+      <span className="activity-chart__label">last {WINDOW_MINUTES} min activity</span>
+      <div className="activity-chart__area">
         <ResponsiveContainer width="100%" height={36}>
           <AreaChart data={data} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
             <XAxis dataKey="t" hide />
@@ -35,11 +32,11 @@ export default function ActivityChart({ activity, status, timeLabels, hasCamera 
             <Area
               type="linear"
               dataKey="v"
-              stroke={noCamera ? '#ccc' : color}
+              stroke={color}
               strokeWidth={2.5}
-              fill={noCamera ? '#ccc' : color}
+              fill={color}
               fillOpacity={0.25}
-              dot={{ r: 3, fill: noCamera ? '#ccc' : '#000', strokeWidth: 0 }}
+              dot={{ r: 3, fill: noCamera ? NO_CAMERA_COLOR : '#000', strokeWidth: 0 }}
               isAnimationActive={false}
             />
           </AreaChart>

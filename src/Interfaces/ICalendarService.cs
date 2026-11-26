@@ -4,6 +4,6 @@ namespace MeetingRoomSystem.Interfaces;
 
 public interface ICalendarService
 {
-    Task<List<Booking>> GetBookingsInRangeAsync(string roomId, DateTime from, DateTime to);
-    Task<List<Booking>> GetActiveBookingsAsync(string roomId);
+    /// <summary>Current and upcoming (next few hours) bookings of a room calendar.</summary>
+    Task<List<Booking>> GetActiveBookingsAsync(string calendarId, CancellationToken ct = default);
 }

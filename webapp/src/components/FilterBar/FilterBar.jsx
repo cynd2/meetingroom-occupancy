@@ -1,8 +1,11 @@
+import { FILTERS } from '../../constants/roomStatus';
+import { useClock } from '../../hooks/useClock';
 import './FilterBar.css';
 
-const FILTERS = ['All', 'Free', 'Occupied'];
+export default function FilterBar({ active, onFilter }) {
+  // The clock lives here so its one-second tick does not re-render the room cards.
+  const clock = useClock();
 
-export default function FilterBar({ active, onFilter, clock }) {
   return (
     <div className="filterbar">
       <div className="filterbar__buttons">

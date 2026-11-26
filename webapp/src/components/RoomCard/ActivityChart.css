@@ -11,6 +11,7 @@
 }
 
 .activity-chart__area {
+  position: relative;
   width: 100%;
 }
 

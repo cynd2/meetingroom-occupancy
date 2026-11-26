@@ -1,0 +1,8 @@
+.status-message {
+  padding: 40px 80px;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.status-message--error {
+  color: #B02626;
+}

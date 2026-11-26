@@ -8,32 +8,38 @@ public class MeetingRoom
     public int Capacity { get; set; }
     public string ResourceEmail { get; set; } = string.Empty;
 
-    // Written by CameraWorker after each detection cycle
-    // Null = no camera assigned yet
+    // Camera state, written after each detection cycle.
+    // CameraRoomId is the camera snapshot URL; null means no camera is assigned.
     public string? CameraRoomId { get; set; }
     public bool IsOccupied { get; set; }
     public DateTime? LastCheckedAt { get; set; }
 
-    // Written by CalendarSyncWorker after each sync cycle
-    // Null = no calendar resource assigned yet
+    // Calendar state, written after each calendar sync.
+    // CalendarRoomId is the Google Calendar ID; null means no calendar is assigned.
     public string? CalendarRoomId { get; set; }
     public string? CurrentBookingEventId { get; set; }    // FK → Booking.EventId
-    public Booking? CurrentBooking { get; set; }           // EF Core navigation property
+    public Booking? CurrentBooking { get; set; }          // EF Core navigation property
 
-    public bool IsCurrentlyBooked()
-        => CurrentBooking != null && CurrentBooking.IsActive();
+    public bool IsBookedAt(DateTime utcNow)
+        => CurrentBooking?.IsActiveAt(utcNow) == true;
 
-    public bool IsGhostSituation()
-        => IsCurrentlyBooked() && !IsOccupied;
-
-    public bool IsSquatterSituation()
-        => !IsCurrentlyBooked() && IsOccupied;
-
-    public string GetStatus()
+    /// <summary>Compares the booking with the latest occupancy reading.</summary>
+    public RoomStatus GetStatus(DateTime utcNow) => (IsBookedAt(utcNow), IsOccupied) switch
     {
-        if (IsGhostSituation())    return "Ghost";
-        if (IsSquatterSituation()) return "Squatter";
-        if (IsCurrentlyBooked())   return "Occupied";
-        return "Free";
+        (true,  false) => RoomStatus.Ghost,
+        (false, true)  => RoomStatus.Squatter,
+        (true,  true)  => RoomStatus.Occupied,
+        (false, false) => RoomStatus.Free,
+    };
+
+    /// <summary>
+    /// Like <see cref="GetStatus"/>, but relies on the calendar alone
+    /// for rooms that have never been checked by a camera.
+    /// </summary>
+    public RoomStatus GetDashboardStatus(DateTime utcNow)
+    {
+        if (LastCheckedAt.HasValue) return GetStatus(utcNow);
+
+        return IsBookedAt(utcNow) ? RoomStatus.Occupied : RoomStatus.Free;
     }
 }

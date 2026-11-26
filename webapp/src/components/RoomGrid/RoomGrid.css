@@ -1,0 +1,25 @@
+.room-grid {
+  padding: 24px 80px;
+}
+
+.room-grid__cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+}
+
+@media (max-width: 1100px) {
+  .room-grid__cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .room-grid {
+    padding: 16px 20px;
+  }
+
+  .room-grid__cards {
+    grid-template-columns: 1fr;
+  }
+}

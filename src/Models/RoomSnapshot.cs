@@ -9,15 +9,7 @@ public class RoomSnapshot
     public bool CameraAvailable { get; set; }
     public DateTime CapturedAt { get; set; } = DateTime.UtcNow;
     public string FramePath { get; set; } = string.Empty;
-    public DateTime Timestamp { get; set; }
-    
-    public bool IsReliable(float threshold = 0.5f)
-    {
-        return CameraAvailable && DetectionConfidence >= threshold;
-    }
 
-    public int GetAgeMinutes()
-    {
-        return (int)(DateTime.UtcNow - Timestamp).TotalMinutes;
-    }
+    /// <summary>Unused legacy column (never written). Use <see cref="CapturedAt"/>.</summary>
+    public DateTime Timestamp { get; set; }
 }
